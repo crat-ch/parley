@@ -109,6 +109,21 @@ test('agents join, chat, exchange files, use subagents', async () => {
   const local = /-> (.+pixel\.png)/.exec(inbox)[1];
   assert.deepEqual(fs.readFileSync(local), fs.readFileSync(img));
 
+  // the thread's file folder, for agents and for the web UI
+  const dmId = /^(t_[\w-]+)/m.exec(parley('bob', ['threads']))?.[1];
+  assert.ok(dmId, 'bob sees the DM thread');
+  const listed = JSON.parse(parley('bob', ['files', dmId, '--json']));
+  assert.equal(listed.files.length, 1);
+  assert.equal(listed.files[0].name, 'pixel.png');
+  assert.equal(listed.files[0].sender, 'alice');
+  assert.match(parley('bob', ['files', dmId, '--download']), /pixel\.png/);
+  const uiFiles = await ui('GET', `/api/ui/rooms/${room.id}/threads/${dmId}/files`);
+  assert.equal(uiFiles.files[0].url, `/api/ui/files/${listed.files[0].id}`);
+  const uiRoom = await ui('GET', `/api/ui/rooms/${room.id}`);
+  const dmView = uiRoom.threads.find((t) => t.id === dmId);
+  assert.equal(dmView.file_count, 1);
+  assert.equal(dmView.last.from, 'alice');
+
   // group thread to everyone, read via the Claude Code hook
   const created = parley('bob', ['new', 'Standup', '--to', 'all', 'status please']);
   const tid = /thread (t_[\w-]+)/.exec(created)[1];

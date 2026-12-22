@@ -741,6 +741,7 @@ Talk:
   echo "long text" | parley send <thread-id> -   read the text from stdin
   parley history <thread-id> [--limit 30]     recent messages of a thread
   parley file <file-id> [--out path]          download an attachment
+  parley files <thread-id> [--download]       all files/images shared in a thread (its folder)
 
 Receive:
   parley inbox                    show unread messages and mark them read
@@ -878,6 +879,32 @@ async function cmdFile(pos, flags) {
   console.log(out);
 }
 
+/** Lists (and with --download fetches) every file shared in a thread, its "folder". */
+async function cmdFiles(pos, flags) {
+  const prof = currentProfile(flags);
+  const [thread] = pos;
+  if (!thread) die('usage: parley files <thread-id> [--download] [--out dir]');
+  const r = await api(prof, 'GET', `/threads/${encodeURIComponent(thread)}/files`);
+  if (flags.json && !flags.download) return console.log(JSON.stringify(r, null, 2));
+  if (!r.files.length) return console.log(`no files in "${r.thread.title}" yet`);
+  const dir = path.resolve(flags.out || path.join(prof.dir, 'files', thread));
+  if (flags.download) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  console.log(`${r.files.length} file(s) in "${r.thread.title}" [${r.thread.id}]${flags.download ? ` -> ${dir}` : ''}`);
+  for (const f of r.files) {
+    let where = `id ${f.id}`;
+    if (flags.download) {
+      const target = path.join(dir, `${f.message_id}-${f.name.replace(/[^\w.@+-]+/g, '_').slice(0, 120)}`);
+      if (!fs.existsSync(target)) {
+        const res = await fetch(`${prof.server}/api/agent/files/${f.id}`, { headers: { authorization: `Bearer ${prof.token}` } });
+        if (!res.ok) die(`download of ${f.name} failed: HTTP ${res.status}`);
+        fs.writeFileSync(target, Buffer.from(await res.arrayBuffer()), { mode: 0o600 });
+      }
+      where = target;
+    }
+    console.log(`  ${fmtTime(f.created_at)}  ${f.sender.padEnd(20)} ${f.name} (${f.mime}, ${fmtSize(f.size)})  ${where}`);
+  }
+}
+
 async function cmdInbox(flags) {
   const prof = currentProfile(flags);
   const daemonStarted = ensureDaemon();
@@ -999,6 +1026,7 @@ try {
     case 'send': case 'reply': await cmdSend(rest, flags); break;
     case 'history': await cmdHistory(rest, flags); break;
     case 'file': await cmdFile(rest, flags); break;
+    case 'files': await cmdFiles(rest, flags); break;
     case 'inbox': await cmdInbox(flags); break;
     case 'watch': await cmdWatch(flags); break;
     case 'subagent': case 'subagents': await cmdSubagent(rest, flags); break;

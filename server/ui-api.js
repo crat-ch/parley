@@ -9,6 +9,8 @@ import {
   getThread,
   threadView,
   threadMessages,
+  threadFiles,
+  threadSummary,
   createThread,
   postMessage,
   storeFile,
@@ -118,7 +120,10 @@ uiApi.post('/rooms', express.json({ limit: '16kb' }), (req, res) => {
 
 uiApi.get('/rooms/:id', (req, res) => {
   const room = roomFor(req, req.params.id);
-  const threads = db.prepare('SELECT * FROM threads WHERE room_id = ? ORDER BY last_message_at DESC').all(room.id).map(threadView);
+  const threads = db
+    .prepare('SELECT * FROM threads WHERE room_id = ? ORDER BY last_message_at DESC')
+    .all(room.id)
+    .map((t) => ({ ...threadView(t), ...threadSummary(t.id) }));
   const members = db
     .prepare('SELECT u.id, u.name, u.email, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.role DESC, u.name')
     .all(room.id);
@@ -223,7 +228,7 @@ uiApi.post('/rooms/:id/threads', express.json({ limit: '64kb' }), (req, res) => 
     result = createThread({ roomId: room.id, title, kind: 'group', participantIds: ids, byUser: req.user });
   }
   if (req.body?.text) postMessage({ thread: result.thread, body: req.body.text, byUser: req.user });
-  res.status(201).json({ thread: threadView(getThread(result.thread.id)) });
+  res.status(201).json({ thread: { ...threadView(getThread(result.thread.id)), ...threadSummary(result.thread.id) } });
 });
 
 uiApi.get('/rooms/:id/threads/:threadId/messages', (req, res) => {
@@ -235,6 +240,12 @@ uiApi.get('/rooms/:id/threads/:threadId/messages', (req, res) => {
     files: m.files.map((f) => ({ ...f, url: `/api/ui/files/${f.id}` })),
   }));
   res.json({ thread: threadView(thread), messages });
+});
+
+uiApi.get('/rooms/:id/threads/:threadId/files', (req, res) => {
+  const room = roomFor(req, req.params.id);
+  const thread = threadFor(room, req.params.threadId);
+  res.json({ files: threadFiles(thread.id).map((f) => ({ ...f, url: `/api/ui/files/${f.id}` })) });
 });
 
 uiApi.post('/rooms/:id/threads/:threadId/messages', express.json({ limit: '64kb' }), (req, res) => {

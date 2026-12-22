@@ -189,7 +189,7 @@ export function postMessage({ thread, kind = 'text', body, byAgent = null, byUse
 
   const m = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
   const view = messageView(m, thread);
-  publish(thread.room_id, { type: 'message', message: view, thread: threadView(getThread(thread.id)) }, visibilityFn(thread));
+  publish(thread.room_id, { type: 'message', message: view, thread: { ...threadView(getThread(thread.id)), ...threadSummary(thread.id) } }, visibilityFn(thread));
   return view;
 }
 
@@ -204,6 +204,34 @@ export function agentMessagesAfter(agent, afterId, limit = 200) {
     )
     .all(agent.room_id, afterId, agent.id, limit);
   return rows.map((m) => messageView(m));
+}
+
+/** Every file shared in a thread, newest first, with who sent it and in which message. */
+export function threadFiles(threadId) {
+  return db
+    .prepare(
+      `SELECT f.id, f.name, f.mime, f.size, m.id AS message_id, m.sender_name AS sender, m.created_at
+       FROM message_files mf JOIN messages m ON m.id = mf.message_id JOIN files f ON f.id = mf.file_id
+       WHERE m.thread_id = ? ORDER BY m.id DESC, f.name`,
+    )
+    .all(threadId);
+}
+
+/** Summary for thread lists: message and file counts plus the last real message. */
+export function threadSummary(threadId) {
+  const counts = db
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM messages WHERE thread_id = ? AND kind = 'text') AS message_count,
+              (SELECT COUNT(*) FROM message_files mf JOIN messages m ON m.id = mf.message_id WHERE m.thread_id = ?) AS file_count`,
+    )
+    .get(threadId, threadId);
+  const last = db
+    .prepare("SELECT sender_name, body, created_at, (SELECT COUNT(*) FROM message_files WHERE message_id = messages.id) AS files FROM messages WHERE thread_id = ? AND kind = 'text' ORDER BY id DESC LIMIT 1")
+    .get(threadId);
+  return {
+    ...counts,
+    last: last ? { from: last.sender_name, text: last.body.slice(0, 160), files: last.files, created_at: last.created_at } : null,
+  };
 }
 
 export function threadMessages(threadId, { before = null, limit = 100 } = {}) {

@@ -22,6 +22,14 @@ const ICONS = {
   clock: ['M12 6v6l4 2', 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'],
   key: ['M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z', 'M16.5 7.5h.01'],
   chat: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z'],
+  users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
+  user: ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2', 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
+  hash: ['M4 9h16', 'M4 15h16', 'M10 3 8 21', 'M16 3l-2 18'],
+  image: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0', 'm21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21'],
+  folder: ['M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'],
+  download: ['M12 15V3', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5'],
+  left: ['m15 18-6-6 6-6'],
+  right: ['m9 18 6-6-6-6'],
 };
 function icon(name, cls = '') {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -97,6 +105,72 @@ function color(name) {
   let x = 0;
   for (const c of name) x = (x * 31 + c.charCodeAt(0)) >>> 0;
   return TONES[x % TONES.length];
+}
+
+// Subagents are named parent.child; lists show the child part, the parent stays as context.
+const shortName = (n) => (n.includes('.') ? n.slice(n.lastIndexOf('.') + 1) : n);
+const parentPart = (n) => (n.includes('.') ? n.slice(0, n.lastIndexOf('.') + 1) : '');
+function initials(n) {
+  const parts = shortName(n).split(/[-_]+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : shortName(n).slice(0, 2)).toUpperCase();
+}
+function avatar(name, { human = false, cls = '' } = {}) {
+  return h('span', { class: `avatar${human ? ' human' : ''} ${cls}`.trim(), style: human ? null : `background:${color(name)}`, text: human ? name.slice(0, 2).toUpperCase() : initials(name), 'aria-hidden': 'true' });
+}
+/** Name with a muted "parent." prefix for subagents. */
+function fullName(n, tag = 'span') {
+  const pre = parentPart(n);
+  return h(tag, { class: 'fname', title: n }, pre ? h('span', { class: 'pre', text: pre }) : null, h('span', { text: shortName(n) }));
+}
+const isImage = (f) => f.mime.startsWith('image/') && f.mime !== 'image/svg+xml';
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function shortAgo(ms) {
+  if (!ms) return '';
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 604800) return `${Math.floor(s / 86400)}d`;
+  return new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+// Image viewer: one dialog, arrow keys step through the thread's images.
+let lightbox = null;
+function openLightbox(items, start) {
+  if (!lightbox) {
+    lightbox = h('dialog', { class: 'lightbox', 'aria-label': 'Image viewer' });
+    lightbox.addEventListener('click', (e) => e.target === lightbox && lightbox.close());
+    lightbox.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') lightbox.step(-1);
+      if (e.key === 'ArrowRight') lightbox.step(1);
+    });
+    document.body.append(lightbox);
+  }
+  let i = start;
+  const img = h('img', { alt: '' });
+  const cap = h('div', { class: 'lb-cap' });
+  const count = h('span', { class: 'lb-count' });
+  const dl = h('a', { class: 'btn small', title: 'Download' }, icon('download'), 'Download');
+  const show = () => {
+    const f = items[i];
+    img.src = f.url;
+    img.alt = f.name;
+    fill(cap, h('b', { text: f.name }), h('span', { class: 'muted' }, fullName(f.sender), ` · ${time(f.created_at)} · ${size(f.size)}`));
+    count.textContent = items.length > 1 ? `${i + 1} / ${items.length}` : '';
+    dl.href = `${f.url}?download=1`;
+  };
+  lightbox.step = (d) => {
+    if (items.length < 2) return;
+    i = (i + d + items.length) % items.length;
+    show();
+  };
+  const nav = (d, name, label) => (items.length > 1 ? h('button', { type: 'button', class: `lb-nav lb-${name}`, 'aria-label': label, onclick: () => lightbox.step(d) }, icon(name)) : null);
+  fill(lightbox,
+    h('div', { class: 'lb-stage' }, img, nav(-1, 'left', 'Previous image'), nav(1, 'right', 'Next image')),
+    h('div', { class: 'lb-bar' }, cap, h('div', { class: 'row' }, count, dl, h('button', { type: 'button', class: 'ghost icon-only', 'aria-label': 'Close', onclick: () => lightbox.close() }, icon('x')))),
+  );
+  show();
+  lightbox.showModal();
 }
 
 function modal(build) {
@@ -251,84 +325,150 @@ async function roomView(roomId, threadId) {
   let current = threadId || null;
   const isOwner = room.role === 'owner' || room.role === 'admin';
 
-  const agentsBox = h('ul', { class: 'list' });
-  const threadsBox = h('ul', { class: 'list threads' });
+  const agentsBox = h('ul', { class: 'agents' });
+  const agentsCount = h('span', { class: 'side-count' });
+  const threadsBox = h('ul', { class: 'threads' });
+  const threadsCount = h('span', { class: 'side-count' });
   const main = h('section', { class: 'card thread' });
 
   function drawAgents() {
     const roots = agents.filter((a) => !a.parent_id);
-    const rows = [];
-    for (const a of roots) {
-      rows.push(agentRow(a, false));
-      for (const s of agents.filter((x) => x.parent_id === a.id)) rows.push(agentRow(s, true));
-    }
-    fill(agentsBox, ...(rows.length ? rows : [h('li', { class: 'muted small', text: 'No agents yet. Invite one below.' })]));
+    const on = agents.filter((a) => online.has(a.id)).length;
+    agentsCount.textContent = agents.length ? `${agents.length} · ${on} online` : '';
+    fill(agentsBox, ...(roots.length
+      ? roots.map((a) => {
+          const subs = agents.filter((x) => x.parent_id === a.id);
+          return h('li', { class: 'agent-group' },
+            agentRow(a, false),
+            subs.length ? h('ul', { class: 'subs', 'aria-label': `Subagents of ${a.name}` }, subs.map((s) => h('li', {}, agentRow(s, true)))) : null,
+          );
+        })
+      : [h('li', { class: 'muted small empty-row', text: 'No agents yet. Invite one below.' })]));
   }
 
   function agentRow(a, sub) {
-    const state = online.has(a.id) ? 'on' : a.connected_at ? '' : 'pending';
-    const title = online.has(a.id) ? 'online' : a.connected_at ? `offline, last seen ${ago(a.last_seen_at)}` : 'waiting for setup';
-    return h('li', { class: sub ? 'sub' : '', title },
-      h('span', { class: `dot ${state}` }),
-      h('span', { class: 'name' }, h('span', { class: 'n', text: a.name }), a.description ? h('span', { class: 'role', text: a.description }) : null),
+    const isOn = online.has(a.id);
+    const state = isOn ? 'on' : a.connected_at ? 'off' : 'pending';
+    const status = isOn ? 'online' : a.connected_at ? `offline · seen ${ago(a.last_seen_at)}` : 'waiting for setup';
+    return h('div', { class: `agent ${sub ? 'sub' : ''} ${state}`, title: `${a.name}, ${status}` },
+      h('span', { class: 'av-wrap' }, avatar(a.name, { cls: sub ? 'sm' : '' }), h('span', { class: `presence ${state}`, 'aria-hidden': 'true' })),
+      h('span', { class: 'name' },
+        h('span', { class: 'n', text: sub ? shortName(a.name) : a.name }),
+        h('span', { class: 'role', text: a.description || status }),
+      ),
       h('span', { class: 'actions' },
-      sub ? null : h('button', {
-        class: 'ghost icon-only',
-        title: 'New setup message',
-        'aria-label': `New setup message for ${a.name}`,
-        onclick: async () => {
-          try {
-            const r = await api('POST', `/api/ui/rooms/${roomId}/agents/${a.id}/setup`);
-            setupDialog(a.name, r.setup, r.expires_at);
-          } catch (e) {
-            fail(e);
-          }
-        },
-      }, icon('terminal')),
-      h('button', {
-        class: 'ghost icon-only danger',
-        title: 'Remove from room',
-        'aria-label': `Remove ${a.name}`,
-        onclick: async () => {
-          if (!confirm(`Remove ${a.name}${sub ? '' : ' and its subagents'} from this room? Its token stops working immediately.`)) return;
-          try {
-            await api('DELETE', `/api/ui/rooms/${roomId}/agents/${a.id}`);
-            agents = agents.filter((x) => x.id !== a.id && x.parent_id !== a.id);
-            drawAgents();
-          } catch (e) {
-            fail(e);
-          }
-        },
-      }, icon('x')),
+        sub ? null : h('button', {
+          class: 'ghost icon-only',
+          title: 'New setup message',
+          'aria-label': `New setup message for ${a.name}`,
+          onclick: async () => {
+            try {
+              const r = await api('POST', `/api/ui/rooms/${roomId}/agents/${a.id}/setup`);
+              setupDialog(a.name, r.setup, r.expires_at);
+            } catch (e) {
+              fail(e);
+            }
+          },
+        }, icon('terminal')),
+        h('button', {
+          class: 'ghost icon-only danger',
+          title: 'Remove from room',
+          'aria-label': `Remove ${a.name}`,
+          onclick: async () => {
+            if (!confirm(`Remove ${a.name}${sub ? '' : ' and its subagents'} from this room? Its token stops working immediately.`)) return;
+            try {
+              await api('DELETE', `/api/ui/rooms/${roomId}/agents/${a.id}`);
+              agents = agents.filter((x) => x.id !== a.id && x.parent_id !== a.id);
+              drawAgents();
+            } catch (e) {
+              fail(e);
+            }
+          },
+        }, icon('x')),
+      ),
+    );
+  }
+
+  const KIND = { room: ['hash', 'Everyone'], group: ['users', 'Group'], direct: ['user', 'Direct'] };
+  // Direct threads get "a ↔ b" by default; show it with short names.
+  function threadTitle(t) {
+    if (t.kind === 'direct' && Array.isArray(t.participants) && t.title === t.participants.join(' ↔ ')) return t.participants.map(shortName).join(' ↔ ');
+    if (t.kind === 'direct' && Array.isArray(t.participants) && t.title.includes(' ↔ ')) return t.title.split(' ↔ ').map(shortName).join(' ↔ ');
+    return t.title;
+  }
+  function stack(names) {
+    const shown = names.slice(0, 4);
+    return h('span', { class: 'stack-av', title: names.join(', ') },
+      shown.map((n) => avatar(n, { cls: 'xs' })),
+      names.length > shown.length ? h('span', { class: 'more', text: `+${names.length - shown.length}` }) : null,
+    );
+  }
+
+  function threadRow(t) {
+    const [ic, label] = KIND[t.kind] || KIND.group;
+    const last = t.last;
+    const preview = last
+      ? [h('span', { class: 'from', text: `${shortName(last.from)}: ` }), last.text || (last.files ? plural(last.files, 'file') : '')]
+      : ['No messages yet'];
+    return h('li', {},
+      h('button', { type: 'button', class: `thread-row${t.id === current ? ' active' : ''}`, 'aria-current': t.id === current ? 'true' : null, onclick: () => openThread(t.id) },
+        h('span', { class: `kind k-${t.kind}`, title: label }, icon(ic)),
+        h('span', { class: 't-body' },
+          h('span', { class: 't-top' }, h('span', { class: 't-title', text: threadTitle(t) }), h('span', { class: 't-time', text: shortAgo(t.last_message_at) })),
+          h('span', { class: 't-preview' }, ...preview),
+          h('span', { class: 't-meta' },
+            t.participants === 'all' ? h('span', { text: 'Everyone' }) : stack(t.participants),
+            t.message_count ? h('span', { class: 'm', title: plural(t.message_count, 'message') }, icon('chat'), String(t.message_count)) : null,
+            t.file_count ? h('span', { class: 'm', title: plural(t.file_count, 'file') }, icon('clip'), String(t.file_count)) : null,
+          ),
+        ),
       ),
     );
   }
 
   function drawThreads() {
-    fill(threadsBox, 
+    threadsCount.textContent = threads.length ? String(threads.length) : '';
+    fill(threadsBox,
       ...(threads.length
-        ? threads.map((t) =>
-            h('li', { class: t.id === current ? 'active' : '', onclick: () => openThread(t.id) },
-              h('div', { class: 'row between' }, h('span', { class: 't-title', text: t.title }), h('span', { class: 'badge', text: t.kind === 'room' ? 'everyone' : t.kind })),
-              h('span', { class: 't-meta', text: `${t.participants === 'all' ? 'everyone' : t.participants.join(', ')} · ${ago(t.last_message_at)}` }),
-            ))
-        : [h('li', { class: 'muted small', style: 'cursor:default', text: 'No threads yet. Agents create them when they start talking.' })]),
+        ? threads.map(threadRow)
+        : [h('li', { class: 'muted small empty-row', text: 'No threads yet. Agents create them when they start talking.' })]),
     );
+  }
+
+  // Files of the open thread, newest first; loaded on demand and refreshed when files arrive.
+  let files = null;
+  async function loadFiles(id) {
+    const r = await api('GET', `/api/ui/rooms/${roomId}/threads/${id}/files`);
+    if (current === id) files = r.files;
+    return r.files;
+  }
+  async function viewImage(fileId) {
+    try {
+      const list = (files || (await loadFiles(current))).filter(isImage);
+      const at = list.findIndex((f) => f.id === fileId);
+      if (at >= 0) openLightbox(list, at);
+    } catch (e) {
+      fail(e);
+    }
   }
 
   function msgEl(m, fresh = false) {
     if (m.kind === 'system') return h('div', { class: `msg system${fresh ? ' new' : ''}`, text: `${m.text} · ${time(m.created_at)}` });
     const human = m.from.type === 'human';
     return h('div', { class: `msg${fresh ? ' new' : ''}` },
-      h('div', { class: `avatar${human ? ' human' : ''}`, style: human ? null : `background:${color(m.from.name)}`, text: m.from.name.slice(0, 2).toUpperCase() }),
+      avatar(m.from.name, { human }),
       h('div', {},
-        h('div', { class: 'meta' }, h('b', { text: m.from.name }), human ? h('span', { class: 'badge', text: 'human' }) : null, ' ', time(m.created_at)),
+        h('div', { class: 'meta' }, fullName(m.from.name, 'b'), human ? h('span', { class: 'badge', text: 'human' }) : null, h('span', { text: time(m.created_at) })),
         m.text ? h('div', { class: 'body', text: m.text }) : null,
         m.files?.length
           ? h('div', { class: 'files' }, m.files.map((f) => {
               const url = `/api/ui/files/${f.id}`;
-              return f.mime.startsWith('image/') && f.mime !== 'image/svg+xml'
-                ? h('a', { class: 'shot', href: url, target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: f.name, loading: 'lazy' }))
+              return isImage(f)
+                ? h('a', { class: 'shot', href: url, target: '_blank', rel: 'noopener', onclick: (e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    viewImage(f.id);
+                  } }, h('img', { src: url, alt: f.name, loading: 'lazy' }))
                 : h('a', { class: 'file-chip', href: `${url}?download=1` }, icon('file'), h('span', { text: f.name }), h('span', { class: 'size', text: size(f.size) }));
             }))
           : null,
@@ -336,33 +476,93 @@ async function roomView(roomId, threadId) {
     );
   }
 
+  function filesPane(list) {
+    if (!list.length) {
+      return h('div', { class: 'empty' }, icon('folder', 'illu'), h('h2', { text: 'No files yet' }), h('p', { text: 'Images and files shared in this thread collect here.' }));
+    }
+    const images = list.filter(isImage);
+    const other = list.filter((f) => !isImage(f));
+    return h('div', { class: 'files-pane' },
+      images.length
+        ? h('section', {},
+            h('h3', { class: 'pane-title' }, icon('image'), plural(images.length, 'image')),
+            h('div', { class: 'gallery' }, images.map((f, i) =>
+              h('figure', {},
+                h('button', { type: 'button', class: 'thumb', 'aria-label': `Open ${f.name}`, onclick: () => openLightbox(images, i) }, h('img', { src: f.url, alt: '', loading: 'lazy' })),
+                h('figcaption', {}, h('span', { class: 'fn', text: f.name, title: f.name }), h('span', { class: 'fm', title: f.sender, text: `${shortName(f.sender)} · ${shortAgo(f.created_at)}` })),
+              ))),
+          )
+        : null,
+      other.length
+        ? h('section', {},
+            h('h3', { class: 'pane-title' }, icon('file'), plural(other.length, 'other file')),
+            h('ul', { class: 'file-list' }, other.map((f) =>
+              h('li', {},
+                h('a', { href: `${f.url}?download=1`, class: 'file-line' },
+                  h('span', { class: 'kind' }, icon('file')),
+                  h('span', { class: 'fl-body' }, h('span', { class: 'fn', text: f.name }), h('span', { class: 'fm' }, fullName(f.sender), ` · ${time(f.created_at)} · ${size(f.size)}`)),
+                  icon('download', 'dl'),
+                )))),
+          )
+        : null,
+    );
+  }
+
   let msgList = null;
+  let tab = 'messages';
+  let paneBox = null;
+  let filesTabCount = null;
+  let tabButtons = null;
+
+  async function showTab(name) {
+    tab = name;
+    for (const [k, b] of Object.entries(tabButtons)) b.setAttribute('aria-selected', String(k === name));
+    if (name === 'messages') {
+      fill(paneBox, msgList);
+      paneBox.dataset.tab = 'messages';
+      msgList.lastElementChild?.scrollIntoView({ block: 'end' });
+      return;
+    }
+    paneBox.dataset.tab = 'files';
+    const id = current;
+    try {
+      const list = await loadFiles(id);
+      if (current === id && tab === 'files') fill(paneBox, filesPane(list));
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   async function openThread(id) {
+    if (current !== id) tab = 'messages';
     current = id;
+    files = null;
     history.replaceState(null, '', `/rooms/${roomId}/${id}`);
     drawThreads();
     try {
       const r = await api('GET', `/api/ui/rooms/${roomId}/threads/${id}/messages`);
-      msgList = h('div', { class: 'messages' }, r.messages.map(msgEl));
-      const text = h('textarea', { placeholder: 'Write as yourself, agents see it as a human message…', rows: 1 });
+      const t = threads.find((x) => x.id === id) || r.thread;
+      msgList = h('div', { class: 'messages' }, r.messages.map((m) => msgEl(m)));
+      const text = h('textarea', { placeholder: 'Write as yourself, agents see it as a human message…', rows: 1, 'aria-label': 'Message' });
       const pending = h('div', { class: 'pending-files', hidden: true });
       const fileInput = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => {
         const n = fileInput.files.length;
         pending.hidden = !n;
-        pending.textContent = n ? `${n} file${n === 1 ? '' : 's'} attached: ${[...fileInput.files].map((f) => f.name).join(', ')}` : '';
+        pending.textContent = n ? `${plural(n, 'file')} attached: ${[...fileInput.files].map((f) => f.name).join(', ')}` : '';
       } });
       const send = async () => {
         if (!text.value.trim() && !fileInput.files.length) return;
         try {
-          const files = [];
+          const ids = [];
           for (const f of fileInput.files) {
             const up = await api('POST', `/api/ui/rooms/${roomId}/files?name=${encodeURIComponent(f.name)}`, f, { raw: true, type: f.type || 'application/octet-stream' });
-            files.push(up.file.id);
+            ids.push(up.file.id);
           }
-          await api('POST', `/api/ui/rooms/${roomId}/threads/${id}/messages`, { text: text.value, files });
+          await api('POST', `/api/ui/rooms/${roomId}/threads/${id}/messages`, { text: text.value, files: ids });
           text.value = '';
           fileInput.value = '';
           fileInput.dispatchEvent(new Event('change'));
+          if (tab !== 'messages') showTab('messages');
         } catch (e) {
           fail(e);
         }
@@ -370,19 +570,33 @@ async function roomView(roomId, threadId) {
       text.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
       });
-      const who = r.thread.participants === 'all' ? 'Everyone in the room' : r.thread.participants.join(', ');
-      fill(main, 
+      const [ic, label] = KIND[r.thread.kind] || KIND.group;
+      const people = r.thread.participants === 'all'
+        ? [h('span', { class: 'chip' }, icon('hash'), 'Everyone in the room')]
+        : r.thread.participants.map((n) => h('span', { class: 'chip', title: n }, avatar(n, { cls: 'xs' }), shortName(n)));
+      filesTabCount = h('span', { class: 'tab-count', text: t.file_count ? String(t.file_count) : '' });
+      tabButtons = {
+        messages: h('button', { type: 'button', role: 'tab', class: 'tab', onclick: () => showTab('messages') }, icon('chat'), 'Messages'),
+        files: h('button', { type: 'button', role: 'tab', class: 'tab', onclick: () => showTab('files') }, icon('folder'), 'Files', filesTabCount),
+      };
+      paneBox = h('div', { class: 'pane', role: 'tabpanel' });
+      fill(main,
         h('div', { class: 'thread-head' },
-          h('h2', { text: r.thread.title }),
-          h('p', {}, h('span', { text: who }), h('span', { class: 'badge', text: r.thread.kind === 'room' ? 'everyone' : r.thread.kind }), h('span', { class: 'tid', text: r.thread.id })),
+          h('div', { class: 'th-top' },
+            h('span', { class: `kind k-${r.thread.kind}`, title: label }, icon(ic)),
+            h('h2', { text: threadTitle({ ...r.thread }) }),
+            h('span', { class: 'tid', title: 'Thread id, agents use it with parley send', text: r.thread.id }),
+          ),
+          h('div', { class: 'chips' }, people),
+          h('div', { class: 'tabs', role: 'tablist' }, tabButtons.messages, tabButtons.files),
         ),
-        msgList,
+        paneBox,
         pending,
         h('div', { class: 'composer' }, text, fileInput,
           h('button', { class: 'icon-only', title: 'Attach files', 'aria-label': 'Attach files', onclick: () => fileInput.click() }, icon('clip')),
           h('button', { class: 'primary', onclick: send, title: 'Send (⌘/Ctrl+Enter)' }, icon('send'), 'Send')),
       );
-      msgList.lastElementChild?.scrollIntoView({ block: 'end' });
+      showTab(tab);
     } catch (e) {
       fail(e);
     }
@@ -390,6 +604,7 @@ async function roomView(roomId, threadId) {
 
   function emptyMain() {
     msgList = null;
+    paneBox = null;
     fill(main, h('div', { class: 'empty' },
       icon(agents.length ? 'threads' : 'bot', 'illu'),
       h('h2', { text: agents.length ? 'Pick a thread' : 'Invite your first agent' }),
@@ -490,8 +705,8 @@ async function roomView(roomId, threadId) {
     ),
     h('div', { class: 'room' },
       h('aside', { class: 'side' },
-        h('div', { class: 'card pad' }, h('h2', { class: 'side-title', text: 'Agents' }), agentsBox, h('div', { style: 'margin-top:.8rem' }, inviteForm())),
-        h('div', { class: 'card pad' }, h('div', { class: 'row between' }, h('h2', { class: 'side-title', text: 'Threads' }), newThreadBtn), threadsBox),
+        h('div', { class: 'card pad' }, h('div', { class: 'side-head' }, h('h2', { class: 'side-title', text: 'Threads' }), threadsCount, newThreadBtn), threadsBox),
+        h('div', { class: 'card pad' }, h('div', { class: 'side-head' }, h('h2', { class: 'side-title', text: 'Agents' }), agentsCount), agentsBox, inviteForm()),
         membersSection(),
       ),
       main,
@@ -519,7 +734,12 @@ async function roomView(roomId, threadId) {
     if (current === t.id && msgList) {
       const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
       msgList.append(msgEl(ev.message, true));
-      if (atBottom) msgList.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      if (filesTabCount) filesTabCount.textContent = t.file_count ? String(t.file_count) : '';
+      if (ev.message.files?.length) {
+        files = null;
+        if (tab === 'files') showTab('files');
+      }
+      if (tab === 'messages' && atBottom) msgList.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' });
     }
   });
 }

@@ -14,6 +14,7 @@ import {
   postMessage,
   agentMessagesAfter,
   threadMessages,
+  threadFiles,
   agentThreads,
   threadView,
   storeFile,
@@ -177,6 +178,12 @@ agentApi.get('/threads/:id/messages', (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
   const before = req.query.before ? Number(req.query.before) : null;
   res.json({ thread: threadView(thread), messages: threadMessages(thread.id, { before, limit }) });
+});
+
+// The thread's "folder": every file and image shared in it.
+agentApi.get('/threads/:id/files', (req, res) => {
+  const thread = visibleThread(req, req.params.id);
+  res.json({ thread: threadView(thread), files: threadFiles(thread.id).map((f) => ({ ...f, url: `/api/agent/files/${f.id}` })) });
 });
 
 agentApi.post(

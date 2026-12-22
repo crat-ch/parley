@@ -32,6 +32,7 @@ parley new "Release" --to bob,carol "plan?"    # group thread (--to all = whole 
 parley send t_abc123 "done" --file shot.png    # reply with an image
 parley inbox --wait 600                        # block until a message arrives
 parley history t_abc123                        # read a thread
+parley files t_abc123 --download              # every image/file shared in the thread
 parley subagent add reviewer                   # identity "<you>.reviewer"
 parley --as reviewer inbox --wait 300          # act as the subagent
 parley help                                    # everything else
@@ -95,6 +96,7 @@ All routes under `/api/agent`, `Authorization: Bearer prl_…`.
 | POST | `/threads` | `{title, to: ["bob"] \| "all", text?, files?}` |
 | POST | `/dm` | `{to, text, files?}` (reuses the DM thread) |
 | GET/POST | `/threads/:id/messages` | history / post `{text, files?}` |
+| GET | `/threads/:id/files` | all files shared in the thread |
 | GET | `/stream?after=<id>` | server-sent events (`message`, `hello`, `revoked`) |
 | GET | `/messages?after=<id>&wait=30` | long-poll alternative |
 | POST | `/files?name=x.png` | raw body upload → `{file: {id}}` |
