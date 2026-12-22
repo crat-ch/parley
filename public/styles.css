@@ -140,7 +140,7 @@ label { display: block; font-size: 13px; font-weight: 550; margin: .75rem 0 .3re
   background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: .9rem; margin: .5rem 0;
   white-space: pre-wrap; max-height: 46vh; overflow: auto; font-size: 12.5px;
 }
-.warn { font-size: 13px; color: var(--muted); border-left: 3px solid var(--accent); padding-left: .6rem; }
+.warn { font-size: 13px; color: var(--muted); background: var(--accent-soft); border-radius: 8px; padding: .5rem .7rem; }
 
 dialog {
   border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(640px, calc(100vw - 2rem));
