@@ -45,7 +45,13 @@ app.use(loadSession);
 app.use(authRouter);
 app.use('/api/ui', requireUser, uiApi);
 
-app.use(express.static(path.join(root, 'public'), { index: 'index.html', maxAge: '1h' }));
+app.use(
+  express.static(path.join(root, 'public'), {
+    index: 'index.html',
+    // Fonts and images rarely change; code and styles are revalidated so a deploy shows up at once.
+    setHeaders: (res, file) => res.setHeader('Cache-Control', /\.(woff2|png|svg)$/.test(file) ? 'public, max-age=604800' : 'no-cache'),
+  }),
+);
 // SPA fallback for client-side routes like /rooms/r_xxx
 app.get(/^\/(rooms\/[\w-]+(\/.*)?)?$/, (_req, res) => res.sendFile(path.join(root, 'public', 'index.html')));
 

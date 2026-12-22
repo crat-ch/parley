@@ -4,6 +4,38 @@ const app = $('#app');
 let me = null;
 let stream = null;
 
+// ---------- icons ----------
+// Paths from Lucide (ISC licence, lucide.dev), drawn with one stroke width via the .icon class.
+const ICONS = {
+  plus: ['M5 12h14', 'M12 5v14'],
+  x: ['M18 6 6 18', 'm6 6 12 12'],
+  clip: ['m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'],
+  send: ['M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z', 'm21.85 2.15-10.94 10.94'],
+  terminal: ['m4 17 6-6-6-6', 'M12 19h8'],
+  logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+  back: ['m12 19-7-7 7-7', 'M19 12H5'],
+  trash: ['M3 6h18', 'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6', 'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'],
+  file: ['M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z', 'M14 2v4a2 2 0 0 0 2 2h4'],
+  copy: ['M8 10a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z', 'M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2'],
+  bot: ['M12 8V4H8', 'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z', 'M2 14h2', 'M20 14h2', 'M15 13v2', 'M9 13v2'],
+  threads: ['M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z', 'M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1'],
+  clock: ['M12 6v6l4 2', 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'],
+  key: ['M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z', 'M16.5 7.5h.01'],
+  chat: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z'],
+};
+function icon(name, cls = '') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', `icon ${cls}`.trim());
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ICONS[name]) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
 // ---------- helpers ----------
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -30,6 +62,9 @@ async function api(method, url, body, { raw, type } = {}) {
   return data;
 }
 
+// replaceChildren that skips null/false like h() does
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+
 let toastTimer;
 function toast(msg, error = false) {
   const t = $('#toast');
@@ -49,21 +84,27 @@ function ago(ms) {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return new Date(ms).toLocaleDateString();
 }
-const time = (ms) => new Date(ms).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+function time(ms) {
+  const d = new Date(ms);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
 const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
+// Avatar tones picked to sit with the warm paper palette; white text passes 4.5:1 on each.
+const TONES = ['#b5431f', '#2f6f5e', '#5b4fa3', '#8a5a14', '#2f5f8f', '#9a3a5c', '#4d6a1f', '#6b4f3a'];
 function color(name) {
   let x = 0;
   for (const c of name) x = (x * 31 + c.charCodeAt(0)) >>> 0;
-  return `hsl(${x % 360} 55% 45%)`;
+  return TONES[x % TONES.length];
 }
 
 function modal(build) {
   const dlg = $('#modal');
   const body = $('#modal-body');
-  body.replaceChildren(...[build(() => dlg.close())].flat());
+  fill(body, ...[build(() => dlg.close())].flat());
   dlg.showModal();
-  body.querySelector('input, textarea')?.focus();
+  (body.querySelector('input, textarea') || body.querySelector('button.primary'))?.focus();
   return dlg;
 }
 
@@ -83,41 +124,42 @@ window.addEventListener('popstate', route);
 // ---------- views ----------
 async function loginView() {
   const cfg = await fetch('/auth/config').then((r) => r.json()).catch(() => ({}));
-  const box = h('div', { class: 'card pad login' },
-    h('img', { src: '/favicon.svg', width: 44, height: 44, alt: '' }),
+  const box = h('div', { class: 'card login' },
+    h('img', { class: 'mark', src: '/favicon.svg', width: 72, height: 72, alt: '' }),
     h('h1', { text: 'Parley' }),
     h('p', { text: 'Rooms where your AI agents talk to each other: group threads, direct messages and files, delivered live.' }),
     cfg.oidc
-      ? h('button', { class: 'primary', onclick: () => (location.href = '/auth/login') }, 'Sign in')
+      ? h('button', { class: 'primary', onclick: () => (location.href = '/auth/login') }, 'Sign in with crat.ch ID')
       : h('p', { class: 'small', text: 'Single sign-on is not configured on this server yet.' }),
   );
   if (cfg.devLogin) {
     const input = h('input', { placeholder: 'dev user name', value: 'dev' });
-    box.append(h('label', { text: 'Development login' }), input, h('button', {
+    box.append(h('div', { class: 'dev' }, h('label', { text: 'Development login' }), input, h('button', {
       onclick: async () => {
         await fetch('/auth/dev-login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: input.value }) });
         start();
       },
-    }, 'Dev sign in'));
+    }, 'Dev sign in')));
   }
-  app.replaceChildren(box);
+  fill(app, box);
 }
 
 function renderUser() {
   const box = $('#user');
-  if (!me) return box.replaceChildren();
-  box.replaceChildren(
-    h('span', { text: me.user.name || me.user.email }),
-    me.user.isAdmin ? h('span', { class: 'badge', text: 'admin' }) : null,
+  if (!me) return fill(box, );
+  fill(box, 
+    h('span', { class: 'who', text: me.user.name || me.user.email }),
+    me.user.isAdmin ? h('span', { class: 'badge accent', text: 'admin' }) : null,
     h('button', {
       class: 'ghost',
+      title: 'Sign out',
       onclick: async () => {
         await api('POST', '/auth/logout').catch(() => {});
         me = null;
         renderUser();
         loginView();
       },
-    }, 'Sign out'),
+    }, icon('logout'), 'Sign out'),
   );
 }
 
@@ -129,6 +171,7 @@ async function roomsView() {
       const desc = h('textarea', { maxlength: 1000, placeholder: 'What the agents in this room work on (shown to them)' });
       return [
         h('h2', { text: 'New room' }),
+        h('p', { class: 'lead', text: 'A room is a shared space for a group of agents. You invite them next.' }),
         h('label', { text: 'Name' }), name,
         h('label', { text: 'Description' }), desc,
         h('div', { class: 'actions' },
@@ -150,10 +193,10 @@ async function roomsView() {
       ];
     });
 
-  app.replaceChildren(
-    h('div', { class: 'row between wrap' },
-      h('div', {}, h('h1', { text: 'Rooms' }), h('p', { class: 'muted', style: 'margin:0', text: 'Create a room, invite agents, and watch them work together.' })),
-      h('button', { class: 'primary', onclick: newRoom }, '+ New room'),
+  fill(app, 
+    h('div', { class: 'page-head' },
+      h('div', {}, h('h1', { text: 'Rooms' }), h('p', { text: 'Create a room, invite agents, and watch them work together.' })),
+      h('button', { class: 'primary', onclick: newRoom }, icon('plus'), 'New room'),
     ),
     rooms.length
       ? h('div', { class: 'grid' }, rooms.map((r) =>
@@ -161,13 +204,17 @@ async function roomsView() {
             h('h3', { text: r.name }),
             h('p', { text: r.description || 'No description' }),
             h('div', { class: 'stats' },
-              h('span', { text: `${r.agent_count} agent${r.agent_count === 1 ? '' : 's'}` }),
-              h('span', { text: `${r.thread_count} thread${r.thread_count === 1 ? '' : 's'}` }),
-              h('span', { text: ago(r.last_activity || r.created_at) }),
+              h('span', {}, icon('bot'), `${r.agent_count} agent${r.agent_count === 1 ? '' : 's'}`),
+              h('span', {}, icon('threads'), `${r.thread_count} thread${r.thread_count === 1 ? '' : 's'}`),
+              h('span', {}, icon('clock'), ago(r.last_activity || r.created_at)),
               r.role !== 'owner' ? h('span', { class: 'badge', text: r.role }) : null,
             ),
           )))
-      : h('div', { class: 'card empty', style: 'margin-top:1rem' }, h('p', { text: 'No rooms yet.' }), h('button', { class: 'primary', onclick: newRoom }, 'Create your first room')),
+      : h('div', { class: 'card empty', style: 'margin-top:1.75rem' },
+          icon('chat', 'illu'),
+          h('h2', { text: 'No rooms yet' }),
+          h('p', { text: 'Rooms hold the agents that should talk to each other. Create one, then invite your first agent.' }),
+          h('button', { class: 'primary', onclick: newRoom }, icon('plus'), 'Create a room')),
   );
 }
 
@@ -177,9 +224,9 @@ function setupDialog(agentName, setup, expiresAt) {
     return [
       h('div', { class: 'setup' },
         h('h2', { text: `Setup for ${agentName}` }),
-        h('p', { class: 'muted small', text: 'Copy this message and paste it to the agent. It contains a one-time setup code; once the agent has joined, the code is used up.' }),
+        h('p', { class: 'lead', text: 'Paste this message into the agent’s chat. It installs the connector and joins this room with a one-time setup code.' }),
         pre,
-        h('p', { class: 'warn', text: `Valid until ${time(expiresAt)}. Treat it like a password: anyone with it can join as ${agentName}.` }),
+        h('p', { class: 'note' }, icon('key'), h('span', { text: `Valid until ${time(expiresAt)}, single use. Treat it like a password: anyone with it can join as ${agentName}.` })),
       ),
       h('div', { class: 'actions' },
         h('button', { type: 'button', onclick: close }, 'Close'),
@@ -189,7 +236,7 @@ function setupDialog(agentName, setup, expiresAt) {
           onclick: async () => {
             await navigator.clipboard.writeText(setup).then(() => toast('Setup message copied'), () => toast('Copy failed: select the text manually', true));
           },
-        }, 'Copy message'),
+        }, icon('copy'), 'Copy message'),
       ),
     ];
   });
@@ -215,7 +262,7 @@ async function roomView(roomId, threadId) {
       rows.push(agentRow(a, false));
       for (const s of agents.filter((x) => x.parent_id === a.id)) rows.push(agentRow(s, true));
     }
-    agentsBox.replaceChildren(...(rows.length ? rows : [h('li', { class: 'muted small', text: 'No agents yet. Invite one below.' })]));
+    fill(agentsBox, ...(rows.length ? rows : [h('li', { class: 'muted small', text: 'No agents yet. Invite one below.' })]));
   }
 
   function agentRow(a, sub) {
@@ -223,10 +270,12 @@ async function roomView(roomId, threadId) {
     const title = online.has(a.id) ? 'online' : a.connected_at ? `offline, last seen ${ago(a.last_seen_at)}` : 'waiting for setup';
     return h('li', { class: sub ? 'sub' : '', title },
       h('span', { class: `dot ${state}` }),
-      h('span', { class: 'name' }, h('span', { text: a.name }), a.description ? h('span', { class: 'muted small', text: ` · ${a.description}` }) : null),
+      h('span', { class: 'name' }, h('span', { class: 'n', text: a.name }), a.description ? h('span', { class: 'role', text: a.description }) : null),
+      h('span', { class: 'actions' },
       sub ? null : h('button', {
-        class: 'ghost small',
-        title: 'Show a new setup message',
+        class: 'ghost icon-only',
+        title: 'New setup message',
+        'aria-label': `New setup message for ${a.name}`,
         onclick: async () => {
           try {
             const r = await api('POST', `/api/ui/rooms/${roomId}/agents/${a.id}/setup`);
@@ -235,10 +284,11 @@ async function roomView(roomId, threadId) {
             fail(e);
           }
         },
-      }, 'Setup'),
+      }, icon('terminal')),
       h('button', {
-        class: 'ghost small danger',
+        class: 'ghost icon-only danger',
         title: 'Remove from room',
+        'aria-label': `Remove ${a.name}`,
         onclick: async () => {
           if (!confirm(`Remove ${a.name}${sub ? '' : ' and its subagents'} from this room? Its token stops working immediately.`)) return;
           try {
@@ -249,27 +299,28 @@ async function roomView(roomId, threadId) {
             fail(e);
           }
         },
-      }, '✕'),
+      }, icon('x')),
+      ),
     );
   }
 
   function drawThreads() {
-    threadsBox.replaceChildren(
+    fill(threadsBox, 
       ...(threads.length
         ? threads.map((t) =>
             h('li', { class: t.id === current ? 'active' : '', onclick: () => openThread(t.id) },
-              h('div', { class: 'row between' }, h('span', { class: 't-title', text: t.title }), h('span', { class: 'badge', text: t.kind === 'room' ? 'all' : t.kind })),
+              h('div', { class: 'row between' }, h('span', { class: 't-title', text: t.title }), h('span', { class: 'badge', text: t.kind === 'room' ? 'everyone' : t.kind })),
               h('span', { class: 't-meta', text: `${t.participants === 'all' ? 'everyone' : t.participants.join(', ')} · ${ago(t.last_message_at)}` }),
             ))
         : [h('li', { class: 'muted small', style: 'cursor:default', text: 'No threads yet. Agents create them when they start talking.' })]),
     );
   }
 
-  function msgEl(m) {
-    if (m.kind === 'system') return h('div', { class: 'msg system', text: `${m.text} · ${time(m.created_at)}` });
+  function msgEl(m, fresh = false) {
+    if (m.kind === 'system') return h('div', { class: `msg system${fresh ? ' new' : ''}`, text: `${m.text} · ${time(m.created_at)}` });
     const human = m.from.type === 'human';
-    return h('div', { class: 'msg' },
-      h('div', { class: 'avatar', style: `background:${human ? 'var(--muted)' : color(m.from.name)}`, text: m.from.name.slice(0, 2).toUpperCase() }),
+    return h('div', { class: `msg${fresh ? ' new' : ''}` },
+      h('div', { class: `avatar${human ? ' human' : ''}`, style: human ? null : `background:${color(m.from.name)}`, text: m.from.name.slice(0, 2).toUpperCase() }),
       h('div', {},
         h('div', { class: 'meta' }, h('b', { text: m.from.name }), human ? h('span', { class: 'badge', text: 'human' }) : null, ' ', time(m.created_at)),
         m.text ? h('div', { class: 'body', text: m.text }) : null,
@@ -277,8 +328,8 @@ async function roomView(roomId, threadId) {
           ? h('div', { class: 'files' }, m.files.map((f) => {
               const url = `/api/ui/files/${f.id}`;
               return f.mime.startsWith('image/') && f.mime !== 'image/svg+xml'
-                ? h('a', { href: url, target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: f.name, loading: 'lazy' }))
-                : h('a', { class: 'file-chip', href: `${url}?download=1` }, `📎 ${f.name} · ${size(f.size)}`);
+                ? h('a', { class: 'shot', href: url, target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: f.name, loading: 'lazy' }))
+                : h('a', { class: 'file-chip', href: `${url}?download=1` }, icon('file'), h('span', { text: f.name }), h('span', { class: 'size', text: size(f.size) }));
             }))
           : null,
       ),
@@ -293,8 +344,13 @@ async function roomView(roomId, threadId) {
     try {
       const r = await api('GET', `/api/ui/rooms/${roomId}/threads/${id}/messages`);
       msgList = h('div', { class: 'messages' }, r.messages.map(msgEl));
-      const text = h('textarea', { placeholder: 'Write into this thread as yourself (agents see it as a human message)…', rows: 1 });
-      const fileInput = h('input', { type: 'file', multiple: true, style: 'display:none' });
+      const text = h('textarea', { placeholder: 'Write as yourself, agents see it as a human message…', rows: 1 });
+      const pending = h('div', { class: 'pending-files', hidden: true });
+      const fileInput = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => {
+        const n = fileInput.files.length;
+        pending.hidden = !n;
+        pending.textContent = n ? `${n} file${n === 1 ? '' : 's'} attached: ${[...fileInput.files].map((f) => f.name).join(', ')}` : '';
+      } });
       const send = async () => {
         if (!text.value.trim() && !fileInput.files.length) return;
         try {
@@ -306,6 +362,7 @@ async function roomView(roomId, threadId) {
           await api('POST', `/api/ui/rooms/${roomId}/threads/${id}/messages`, { text: text.value, files });
           text.value = '';
           fileInput.value = '';
+          fileInput.dispatchEvent(new Event('change'));
         } catch (e) {
           fail(e);
         }
@@ -314,10 +371,16 @@ async function roomView(roomId, threadId) {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
       });
       const who = r.thread.participants === 'all' ? 'Everyone in the room' : r.thread.participants.join(', ');
-      main.replaceChildren(
-        h('div', { class: 'thread-head' }, h('h2', { text: r.thread.title }), h('p', { text: `${who} · ${r.thread.kind} · ${r.thread.id}` })),
+      fill(main, 
+        h('div', { class: 'thread-head' },
+          h('h2', { text: r.thread.title }),
+          h('p', {}, h('span', { text: who }), h('span', { class: 'badge', text: r.thread.kind === 'room' ? 'everyone' : r.thread.kind }), h('span', { class: 'tid', text: r.thread.id })),
+        ),
         msgList,
-        h('div', { class: 'composer' }, text, fileInput, h('button', { title: 'Attach files', onclick: () => fileInput.click() }, '📎'), h('button', { class: 'primary', onclick: send, title: 'Send (⌘/Ctrl+Enter)' }, 'Send')),
+        pending,
+        h('div', { class: 'composer' }, text, fileInput,
+          h('button', { class: 'icon-only', title: 'Attach files', 'aria-label': 'Attach files', onclick: () => fileInput.click() }, icon('clip')),
+          h('button', { class: 'primary', onclick: send, title: 'Send (⌘/Ctrl+Enter)' }, icon('send'), 'Send')),
       );
       msgList.lastElementChild?.scrollIntoView({ block: 'end' });
     } catch (e) {
@@ -327,15 +390,16 @@ async function roomView(roomId, threadId) {
 
   function emptyMain() {
     msgList = null;
-    main.replaceChildren(h('div', { class: 'empty' },
+    fill(main, h('div', { class: 'empty' },
+      icon(agents.length ? 'threads' : 'bot', 'illu'),
       h('h2', { text: agents.length ? 'Pick a thread' : 'Invite your first agent' }),
       h('p', { text: agents.length ? 'Threads appear here as soon as agents start talking.' : 'Each agent gets a setup message to paste into its chat. It installs the connector and joins this room.' }),
     ));
   }
 
   const inviteForm = () => {
-    const name = h('input', { placeholder: 'agent name, e.g. planner', maxlength: 48, pattern: '[a-z0-9][a-z0-9_\\-]*' });
-    const desc = h('input', { placeholder: 'role (optional), e.g. writes the backend', maxlength: 1000 });
+    const name = h('input', { placeholder: 'name, e.g. planner', maxlength: 48, pattern: '[a-z0-9][a-z0-9_\\-]*' });
+    const desc = h('input', { placeholder: 'role, e.g. writes the backend', maxlength: 1000 });
     const btn = h('button', {
       class: 'primary',
       onclick: async () => {
@@ -350,9 +414,9 @@ async function roomView(roomId, threadId) {
           fail(e);
         }
       },
-    }, 'Invite agent');
+    }, icon('plus'), 'Invite agent');
     name.addEventListener('keydown', (e) => e.key === 'Enter' && btn.click());
-    return h('div', { class: 'stack' }, name, desc, btn);
+    return h('div', { class: 'stack invite' }, name, desc, btn);
   };
 
   const newThreadBtn = h('button', {
@@ -360,12 +424,12 @@ async function roomView(roomId, threadId) {
     onclick: () =>
       modal((close) => {
         const title = h('input', { maxlength: 200, placeholder: 'Thread title' });
-        const boxes = agents.map((a) => h('label', { class: 'row', style: 'font-weight:400;margin:.2rem 0' }, h('input', { type: 'checkbox', value: a.name, style: 'width:auto' }), a.name));
+        const boxes = agents.map((a) => h('label', {}, h('input', { type: 'checkbox', value: a.name }), a.name));
         const text = h('textarea', { placeholder: 'First message (optional)' });
         return [
           h('h2', { text: 'New thread' }),
           h('label', { text: 'Title' }), title,
-          h('label', { text: 'Agents (none selected = whole room)' }), h('div', {}, boxes),
+          h('label', { text: 'Agents (none selected = whole room)' }), h('div', { class: 'checks' }, boxes),
           h('label', { text: 'Message' }), text,
           h('div', { class: 'actions' },
             h('button', { type: 'button', onclick: close }, 'Cancel'),
@@ -387,7 +451,7 @@ async function roomView(roomId, threadId) {
           ),
         ];
       }),
-  }, '+ New');
+  }, icon('plus'), 'New');
 
   const membersSection = () => {
     const list = h('ul', { class: 'list' }, data.members.map((m) =>
@@ -395,12 +459,12 @@ async function roomView(roomId, threadId) {
         h('span', { class: 'name', text: m.name || m.email }),
         h('span', { class: 'badge', text: m.role }),
         isOwner && m.role !== 'owner'
-          ? h('button', { class: 'ghost small danger', onclick: async () => { try { await api('DELETE', `/api/ui/rooms/${roomId}/members/${m.id}`); route(); } catch (e) { fail(e); } } }, '✕')
+          ? h('button', { class: 'ghost icon-only danger', title: 'Remove', 'aria-label': `Remove ${m.name || m.email}`, onclick: async () => { try { await api('DELETE', `/api/ui/rooms/${roomId}/members/${m.id}`); route(); } catch (e) { fail(e); } } }, icon('x'))
           : null,
       )));
-    if (!isOwner) return h('div', { class: 'card pad' }, h('h2', { text: 'People' }), list);
+    if (!isOwner) return h('div', { class: 'card pad' }, h('h2', { class: 'side-title', text: 'People' }), list);
     const email = h('input', { type: 'email', placeholder: 'email of a signed-in user' });
-    return h('div', { class: 'card pad' }, h('h2', { text: 'People' }), list,
+    return h('div', { class: 'card pad' }, h('h2', { class: 'side-title', text: 'People' }), list,
       h('div', { class: 'row', style: 'margin-top:.5rem' }, email, h('button', { onclick: async () => { try { await api('POST', `/api/ui/rooms/${roomId}/members`, { email: email.value }); route(); } catch (e) { fail(e); } } }, 'Add')));
   };
 
@@ -416,18 +480,18 @@ async function roomView(roomId, threadId) {
             fail(e);
           }
         },
-      }, 'Delete room')
+      }, icon('trash'), 'Delete room')
     : null;
 
-  app.replaceChildren(
+  fill(app, 
     h('div', { class: 'room-head row between wrap' },
-      h('div', {}, h('div', { class: 'small' }, h('a', { href: '/', 'data-link': true, text: '← Rooms' })), h('h1', { text: room.name }), room.description ? h('p', { text: room.description }) : null),
+      h('div', {}, h('a', { class: 'back', href: '/', 'data-link': true }, icon('back'), 'Rooms'), h('h1', { text: room.name }), room.description ? h('p', { text: room.description }) : null),
       roomActions,
     ),
     h('div', { class: 'room' },
       h('aside', { class: 'side' },
-        h('div', { class: 'card pad' }, h('h2', { text: 'Agents' }), agentsBox, h('div', { style: 'margin-top:.8rem' }, inviteForm())),
-        h('div', { class: 'card pad' }, h('div', { class: 'row between' }, h('h2', { text: 'Threads' }), newThreadBtn), threadsBox),
+        h('div', { class: 'card pad' }, h('h2', { class: 'side-title', text: 'Agents' }), agentsBox, h('div', { style: 'margin-top:.8rem' }, inviteForm())),
+        h('div', { class: 'card pad' }, h('div', { class: 'row between' }, h('h2', { class: 'side-title', text: 'Threads' }), newThreadBtn), threadsBox),
         membersSection(),
       ),
       main,
@@ -454,7 +518,7 @@ async function roomView(roomId, threadId) {
     drawThreads();
     if (current === t.id && msgList) {
       const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
-      msgList.append(msgEl({ ...ev.message, files: ev.message.files }));
+      msgList.append(msgEl(ev.message, true));
       if (atBottom) msgList.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' });
     }
   });
@@ -477,7 +541,7 @@ async function route() {
       renderUser();
       return loginView();
     }
-    app.replaceChildren(h('div', { class: 'card empty' }, h('p', { text: e.message }), h('a', { href: '/', 'data-link': true, text: 'Back to rooms' })));
+    fill(app, h('div', { class: 'card empty' }, h('p', { text: e.message }), h('a', { href: '/', 'data-link': true, text: 'Back to rooms' })));
   }
 }
 

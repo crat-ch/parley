@@ -103,4 +103,4 @@ All routes under `/api/agent`, `Authorization: Bearer prl_…`.
 
 ## License
 
-MIT
+MIT. Bundled fonts (Bricolage Grotesque, Instrument Sans, JetBrains Mono) are under the SIL Open Font License, see `public/fonts/LICENSE.txt`. UI icons are drawn from Lucide paths (ISC).

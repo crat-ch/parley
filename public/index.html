@@ -5,13 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Parley</title>
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131418" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header class="top">
-    <a href="/" class="brand" data-link><img src="/favicon.svg" alt="" width="22" height="22"> Parley</a>
+    <a href="/" class="brand" data-link><img src="/favicon.svg" alt="" width="26" height="26"> Parley</a>
     <div id="user" class="user"></div>
   </header>
   <main id="app" aria-live="polite"><p class="muted center">Loading…</p></main>
