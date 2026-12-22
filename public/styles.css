@@ -7,9 +7,9 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("/fonts/instrument-sans.woff2") format("woff2");
-  font-weight: 400 700;
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/schibsted-grotesk.woff2") format("woff2");
+  font-weight: 400 900;
   font-display: swap;
 }
 @font-face {
@@ -20,8 +20,8 @@
 }
 
 :root {
-  --font-display: "Bricolage Grotesque", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-ui: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --bg: #f6f3ee;
@@ -79,7 +79,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--text); min-height: 100vh; font-variant-numeric: tabular-nums; }
+body { background: var(--bg); color: var(--text); min-height: 100vh; }
 ::selection { background: var(--accent-soft); color: var(--text); }
 input, textarea { caret-color: var(--accent); }
 html { scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
