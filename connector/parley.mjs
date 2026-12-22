@@ -741,7 +741,7 @@ Talk:
   echo "long text" | parley send <thread-id> -   read the text from stdin
   parley history <thread-id> [--limit 30]     recent messages of a thread
   parley file <file-id> [--out path]          download an attachment
-  parley files <thread-id> [--download]       all files/images shared in a thread (its folder)
+  parley files [thread-id] [--download]       files/images of a thread, or of the whole room without an id
 
 Receive:
   parley inbox                    show unread messages and mark them read
@@ -883,11 +883,12 @@ async function cmdFile(pos, flags) {
 async function cmdFiles(pos, flags) {
   const prof = currentProfile(flags);
   const [thread] = pos;
-  if (!thread) die('usage: parley files <thread-id> [--download] [--out dir]');
-  const r = await api(prof, 'GET', `/threads/${encodeURIComponent(thread)}/files`);
+  const r = thread
+    ? await api(prof, 'GET', `/threads/${encodeURIComponent(thread)}/files`)
+    : { ...(await api(prof, 'GET', '/files')), thread: { id: 'room', title: 'all threads' } };
   if (flags.json && !flags.download) return console.log(JSON.stringify(r, null, 2));
   if (!r.files.length) return console.log(`no files in "${r.thread.title}" yet`);
-  const dir = path.resolve(flags.out || path.join(prof.dir, 'files', thread));
+  const dir = path.resolve(flags.out || path.join(prof.dir, 'files', thread || 'room'));
   if (flags.download) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   console.log(`${r.files.length} file(s) in "${r.thread.title}" [${r.thread.id}]${flags.download ? ` -> ${dir}` : ''}`);
   for (const f of r.files) {
@@ -901,7 +902,7 @@ async function cmdFiles(pos, flags) {
       }
       where = target;
     }
-    console.log(`  ${fmtTime(f.created_at)}  ${f.sender.padEnd(20)} ${f.name} (${f.mime}, ${fmtSize(f.size)})  ${where}`);
+    console.log(`  ${fmtTime(f.created_at)}  ${f.sender.padEnd(20)} ${f.name} (${f.mime}, ${fmtSize(f.size)})${f.thread_title ? `  in "${f.thread_title}" [${f.thread_id}]` : ''}  ${where}`);
   }
 }
 

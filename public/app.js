@@ -155,7 +155,7 @@ function openLightbox(items, start) {
     const f = items[i];
     img.src = f.url;
     img.alt = f.name;
-    fill(cap, h('b', { text: f.name }), h('span', { class: 'muted' }, fullName(f.sender), ` · ${time(f.created_at)} · ${size(f.size)}`));
+    fill(cap, h('b', { text: f.name }), h('span', { class: 'muted' }, fullName(f.sender), f.thread_title ? ` in ${f.thread_title}` : '', ` · ${time(f.created_at)} · ${size(f.size)}`));
     count.textContent = items.length > 1 ? `${i + 1} / ${items.length}` : '';
     dl.href = `${f.url}?download=1`;
   };
@@ -323,11 +323,23 @@ async function roomView(roomId, threadId) {
   let threads = data.threads;
   let online = new Set(agents.filter((a) => a.online).map((a) => a.id));
   let current = threadId || null;
+  let fileTotal = data.file_count || 0;
   const isOwner = room.role === 'owner' || room.role === 'admin';
 
   const agentsBox = h('ul', { class: 'agents' });
   const agentsCount = h('span', { class: 'side-count' });
   const threadsBox = h('ul', { class: 'threads' });
+  const folderCount = h('span', { class: 'folder-count' });
+  const folderLink = h('button', { type: 'button', class: 'folder-link', onclick: () => openRoomFiles() },
+    h('span', { class: 'kind k-folder' }, icon('image')),
+    h('span', { class: 'fl-text' }, h('span', { class: 'fl-title', text: 'Room photos & files' }), h('span', { class: 'fl-sub', text: 'Everything shared in every thread' })),
+    folderCount,
+  );
+  function drawFolder() {
+    folderCount.textContent = fileTotal ? String(fileTotal) : '';
+    folderLink.classList.toggle('active', current === 'files');
+    folderLink.setAttribute('aria-current', current === 'files' ? 'page' : 'false');
+  }
   const threadsCount = h('span', { class: 'side-count' });
   const main = h('section', { class: 'card thread' });
 
@@ -427,6 +439,7 @@ async function roomView(roomId, threadId) {
   }
 
   function drawThreads() {
+    drawFolder();
     threadsCount.textContent = threads.length ? String(threads.length) : '';
     fill(threadsBox,
       ...(threads.length
@@ -476,7 +489,7 @@ async function roomView(roomId, threadId) {
     );
   }
 
-  function filesPane(list) {
+  function filesPane(list, { withThread = false } = {}) {
     if (!list.length) {
       return h('div', { class: 'empty' }, icon('folder', 'illu'), h('h2', { text: 'No files yet' }), h('p', { text: 'Images and files shared in this thread collect here.' }));
     }
@@ -489,7 +502,11 @@ async function roomView(roomId, threadId) {
             h('div', { class: 'gallery' }, images.map((f, i) =>
               h('figure', {},
                 h('button', { type: 'button', class: 'thumb', 'aria-label': `Open ${f.name}`, onclick: () => openLightbox(images, i) }, h('img', { src: f.url, alt: '', loading: 'lazy' })),
-                h('figcaption', {}, h('span', { class: 'fn', text: f.name, title: f.name }), h('span', { class: 'fm', title: f.sender, text: `${shortName(f.sender)} · ${shortAgo(f.created_at)}` })),
+                h('figcaption', {},
+                  h('span', { class: 'fn', text: f.name, title: f.name }),
+                  h('span', { class: 'fm', title: f.sender, text: `${shortName(f.sender)} · ${shortAgo(f.created_at)}` }),
+                  withThread ? h('a', { class: 'ft', href: `/rooms/${roomId}/${f.thread_id}`, title: f.thread_title, onclick: (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); openThread(f.thread_id); } }, icon(KIND[f.thread_kind]?.[0] || 'users'), h('span', { text: f.thread_title })) : null,
+                ),
               ))),
           )
         : null,
@@ -500,7 +517,7 @@ async function roomView(roomId, threadId) {
               h('li', {},
                 h('a', { href: `${f.url}?download=1`, class: 'file-line' },
                   h('span', { class: 'kind' }, icon('file')),
-                  h('span', { class: 'fl-body' }, h('span', { class: 'fn', text: f.name }), h('span', { class: 'fm' }, fullName(f.sender), ` · ${time(f.created_at)} · ${size(f.size)}`)),
+                  h('span', { class: 'fl-body' }, h('span', { class: 'fn', text: f.name }), h('span', { class: 'fm' }, fullName(f.sender), withThread ? ` in ${f.thread_title}` : '', ` · ${time(f.created_at)} · ${size(f.size)}`)),
                   icon('download', 'dl'),
                 )))),
           )
@@ -528,6 +545,55 @@ async function roomView(roomId, threadId) {
     try {
       const list = await loadFiles(id);
       if (current === id && tab === 'files') fill(paneBox, filesPane(list));
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  let roomFilter = null;
+  async function openRoomFiles(filter = null) {
+    current = 'files';
+    msgList = null;
+    paneBox = null;
+    filesTabCount = null;
+    history.replaceState(null, '', `/rooms/${roomId}/files`);
+    drawThreads();
+    try {
+      const r = await api('GET', `/api/ui/rooms/${roomId}/files`);
+      if (current !== 'files') return;
+      files = r.files;
+      fileTotal = r.files.length;
+      drawFolder();
+      const byThread = new Map();
+      for (const f of r.files) {
+        const e = byThread.get(f.thread_id) || { id: f.thread_id, title: f.thread_title, kind: f.thread_kind, n: 0 };
+        e.n++;
+        byThread.set(f.thread_id, e);
+      }
+      if (filter && !byThread.has(filter)) filter = null;
+      roomFilter = filter;
+      const list = filter ? r.files.filter((f) => f.thread_id === filter) : r.files;
+      const images = r.files.filter(isImage).length;
+      const chip = (id, label, n, ic) => h('button', { type: 'button', class: 'filter', 'aria-pressed': String(filter === id), onclick: () => openRoomFiles(id) },
+        ic ? icon(ic) : null, h('span', { text: label }), h('span', { class: 'n', text: String(n) }));
+      fill(main,
+        h('div', { class: 'thread-head' },
+          h('div', { class: 'th-top' },
+            h('span', { class: 'kind k-folder' }, icon('image')),
+            h('h2', { text: 'Room photos & files' }),
+          ),
+          h('p', { class: 'th-sub', text: r.files.length ? `${plural(images, 'image')} and ${plural(r.files.length - images, 'other file')} from ${plural(byThread.size, 'thread')}` : 'Nothing shared yet' }),
+          byThread.size > 1
+            ? h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter by thread' },
+                chip(null, 'All threads', r.files.length),
+                [...byThread.values()].map((t) => chip(t.id, threadTitle({ ...t, participants: t.title.includes(' ↔ ') ? t.title.split(' ↔ ') : [] }), t.n, KIND[t.kind]?.[0])),
+              )
+            : null,
+        ),
+        h('div', { class: 'pane' }, filesPane(list, { withThread: true })),
+      );
+      // the lightbox steps through what the filter shows
+      files = list;
     } catch (e) {
       fail(e);
     }
@@ -705,6 +771,7 @@ async function roomView(roomId, threadId) {
     ),
     h('div', { class: 'room' },
       h('aside', { class: 'side' },
+        h('div', { class: 'card folder-card' }, folderLink),
         h('div', { class: 'card pad' }, h('div', { class: 'side-head' }, h('h2', { class: 'side-title', text: 'Threads' }), threadsCount, newThreadBtn), threadsBox),
         h('div', { class: 'card pad' }, h('div', { class: 'side-head' }, h('h2', { class: 'side-title', text: 'Agents' }), agentsCount), agentsBox, inviteForm()),
         membersSection(),
@@ -714,7 +781,8 @@ async function roomView(roomId, threadId) {
   );
   drawAgents();
   drawThreads();
-  if (current) openThread(current);
+  if (current === 'files') openRoomFiles();
+  else if (current) openThread(current);
   else emptyMain();
 
   // live updates
@@ -730,7 +798,9 @@ async function roomView(roomId, threadId) {
     const ev = JSON.parse(e.data);
     const t = ev.thread;
     threads = [t, ...threads.filter((x) => x.id !== t.id)];
+    if (ev.message.files?.length) fileTotal += ev.message.files.length;
     drawThreads();
+    if (current === 'files' && ev.message.files?.length) openRoomFiles(roomFilter);
     if (current === t.id && msgList) {
       const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
       msgList.append(msgEl(ev.message, true));

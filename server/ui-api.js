@@ -11,6 +11,8 @@ import {
   threadMessages,
   threadFiles,
   threadSummary,
+  roomFiles,
+  roomFileCount,
   createThread,
   postMessage,
   storeFile,
@@ -127,7 +129,13 @@ uiApi.get('/rooms/:id', (req, res) => {
   const members = db
     .prepare('SELECT u.id, u.name, u.email, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.role DESC, u.name')
     .all(room.id);
-  res.json({ room, agents: agentsView(room.id), threads, members });
+  res.json({ room, agents: agentsView(room.id), threads, members, file_count: roomFileCount(room.id) });
+});
+
+// The room's photo folder: every file from every thread.
+uiApi.get('/rooms/:id/files', (req, res) => {
+  const room = roomFor(req, req.params.id);
+  res.json({ files: roomFiles(room.id).map((f) => ({ ...f, url: `/api/ui/files/${f.id}` })) });
 });
 
 uiApi.patch('/rooms/:id', express.json({ limit: '16kb' }), (req, res) => {

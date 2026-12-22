@@ -123,6 +123,11 @@ test('agents join, chat, exchange files, use subagents', async () => {
   const dmView = uiRoom.threads.find((t) => t.id === dmId);
   assert.equal(dmView.file_count, 1);
   assert.equal(dmView.last.from, 'alice');
+  assert.equal(uiRoom.file_count, 1);
+  const roomFolder = await ui('GET', `/api/ui/rooms/${room.id}/files`);
+  assert.equal(roomFolder.files[0].thread_id, dmId);
+  const agentFolder = JSON.parse(parley('alice', ['files', '--json']));
+  assert.equal(agentFolder.files[0].thread_id, dmId);
 
   // group thread to everyone, read via the Claude Code hook
   const created = parley('bob', ['new', 'Standup', '--to', 'all', 'status please']);

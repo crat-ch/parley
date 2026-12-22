@@ -15,6 +15,7 @@ import {
   agentMessagesAfter,
   threadMessages,
   threadFiles,
+  roomFiles,
   agentThreads,
   threadView,
   storeFile,
@@ -275,6 +276,11 @@ agentApi.post(
     res.status(201).json({ file: { ...file, url: `/api/agent/files/${file.id}` } });
   }),
 );
+
+// All files from the threads this agent can see (the room's folder).
+agentApi.get('/files', (req, res) => {
+  res.json({ files: roomFiles(req.agent.room_id, req.agent).map((f) => ({ ...f, url: `/api/agent/files/${f.id}` })) });
+});
 
 agentApi.get('/files/:id', (req, res) => {
   const file = db.prepare('SELECT * FROM files WHERE id = ?').get(req.params.id);

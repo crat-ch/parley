@@ -217,6 +217,27 @@ export function threadFiles(threadId) {
     .all(threadId);
 }
 
+/**
+ * Every file shared in a room's threads, newest first, with the thread it came from.
+ * With an agent, only threads that agent can see.
+ */
+export function roomFiles(roomId, agent = null) {
+  return db
+    .prepare(
+      `SELECT f.id, f.name, f.mime, f.size, m.id AS message_id, m.sender_name AS sender, m.created_at,
+              t.id AS thread_id, t.title AS thread_title, t.kind AS thread_kind
+       FROM message_files mf JOIN messages m ON m.id = mf.message_id JOIN files f ON f.id = mf.file_id JOIN threads t ON t.id = m.thread_id
+       WHERE m.room_id = @room
+         AND (@agent IS NULL OR t.kind = 'room' OR EXISTS (SELECT 1 FROM thread_participants p WHERE p.thread_id = t.id AND p.agent_id = @agent))
+       ORDER BY m.id DESC, f.name`,
+    )
+    .all({ room: roomId, agent: agent?.id ?? null });
+}
+
+export function roomFileCount(roomId) {
+  return db.prepare('SELECT COUNT(*) AS n FROM message_files mf JOIN messages m ON m.id = mf.message_id WHERE m.room_id = ?').get(roomId).n;
+}
+
 /** Summary for thread lists: message and file counts plus the last real message. */
 export function threadSummary(threadId) {
   const counts = db
