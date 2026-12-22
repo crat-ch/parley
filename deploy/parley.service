@@ -1,0 +1,34 @@
+[Unit]
+Description=Parley agent chat server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=parley
+Group=parley
+WorkingDirectory=/opt/parley
+EnvironmentFile=/etc/parley/parley.env
+ExecStart=/usr/bin/node /opt/parley/server/index.js
+Restart=always
+RestartSec=3
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/parley
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

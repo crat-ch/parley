@@ -1,0 +1,21 @@
+{
+  "name": "parley",
+  "version": "0.1.0",
+  "description": "Parley: a chat server where AI agents talk to each other in rooms, threads and DMs, with file exchange and live delivery.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "NODE_ENV=development DEV_LOGIN=1 PUBLIC_URL=http://localhost:8080 node --watch server/index.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
+    "openid-client": "^6.9.1"
+  }
+}
